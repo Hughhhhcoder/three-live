@@ -6,6 +6,7 @@
 
 import {execFileSync} from 'child_process';
 import * as fs from 'fs';
+import {createRequire} from 'module';
 import * as os from 'os';
 import * as path from 'path';
 import * as zlib from 'zlib';
@@ -72,9 +73,19 @@ function runEvalsHarnessTests(): void {
     }
     // Use Node as the CLI so "validate --json <path>" runs this local stub.
     fs.writeFileSync(path.join(root, 'validate'), 'console.log(JSON.stringify({valid: false}))');
+    // Node 20 cannot execute TypeScript directly. Keep esbuild out of the test bundle.
+    const esbuild = createRequire(path.join(ROOT_DIR, 'package.json'))('esbuild');
+    const cliPath = path.join(root, 'run_evals.cjs');
+    esbuild.buildSync({
+      entryPoints: [path.join(ROOT_DIR, 'evals', 'run_evals.ts')],
+      bundle: true,
+      platform: 'node',
+      format: 'cjs',
+      outfile: cliPath,
+    });
     execFileSync(
       process.execPath,
-      [path.join(ROOT_DIR, 'evals', 'run_evals.ts'), '--generate', '--cmd=unused', '--limit=1'],
+      [cliPath, '--generate', '--cmd=unused', '--limit=1'],
       {
         cwd: root,
         env: {...process.env, THREE_LIVE_ROOT_DIR: root, THREE_LIVE_CLI_BIN: process.execPath},

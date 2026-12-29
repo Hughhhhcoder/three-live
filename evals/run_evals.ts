@@ -71,7 +71,7 @@ export {
 };
 
 const invokedFile = path.basename(process.argv[1] || '');
-if (invokedFile === 'run_evals.ts' || invokedFile === 'run_evals.js') {
+if (['run_evals.ts', 'run_evals.js', 'run_evals.cjs'].includes(invokedFile)) {
   main().catch((err: unknown) => {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`[evals] Fatal error: ${msg}`);
