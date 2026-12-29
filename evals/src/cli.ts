@@ -293,17 +293,20 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     fs.mkdirSync(armDir, {recursive: true});
   }
 
+  const scriptsToEval: Array<{id: string; scriptPath: string; promptEntry: PromptEntry | null}> =
+    [];
   if (opts.generate) {
     const llmConfig = resolveLlmConfig(opts);
     console.log(
       `[evals] Generating ${selectedPrompts.length} scripts for arm="${opts.arm}" using provider="${llmConfig.provider}" (${llmConfig.model})...`,
     );
-    await runPool(selectedPrompts, opts.concurrency, async (promptEntry, idx) => {
+    const generated = await runPool(selectedPrompts, opts.concurrency, async (promptEntry, idx) => {
       assertSafePathSegment('prompt id', promptEntry.id);
       const outPath = resolveContainedPath(armDir, `${promptEntry.id}.js`);
+      const script = {id: promptEntry.id, scriptPath: outPath, promptEntry};
       if (!opts.overwrite && fs.existsSync(outPath) && fs.statSync(outPath).size > 10) {
         console.log(`  [${idx + 1}/${selectedPrompts.length}] ${promptEntry.id} (cached)`);
-        return;
+        return script;
       }
       const prompts = buildCodegenPrompts(promptEntry, opts.arm);
       try {
@@ -312,16 +315,19 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
         console.log(
           `  [${idx + 1}/${selectedPrompts.length}] ${promptEntry.id} -> generated (${jsCode.length} bytes)`,
         );
+        return script;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         console.error(`  [${idx + 1}/${selectedPrompts.length}] ${promptEntry.id} FAILED: ${msg}`);
+        return null;
       }
     });
-  }
-
-  const scriptsToEval: Array<{id: string; scriptPath: string; promptEntry: PromptEntry | null}> =
-    [];
-  if (isDirectFixtures) {
+    // runPool preserves prompt order. Re-scanning the arm would include stale files
+    // and apply --limit a second time in filename order.
+    for (const script of generated) {
+      if (script) scriptsToEval.push(script);
+    }
+  } else if (isDirectFixtures) {
     for (const entry of selectedPrompts) {
       if (!entry.fixture) continue;
       const scriptPath = resolveContainedPath(ROOT_DIR, entry.fixture);
