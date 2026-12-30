@@ -475,7 +475,7 @@ export class XRInputManager {
         this.isPinching[handedness] = true;
         if (hit) {
           this.notifyMeshSelectPlugins(viewer, hit);
-          this.traitSystem.startGrab(hit.mesh, handedness, currentPose);
+          this.traitSystem.startGrab(hit.mesh, handedness, currentPose, viewer);
           if (hit.mesh.isSpatialSlot && this.onSpatialSlotHit) {
             this.onSpatialSlotHit(hit, 'click');
           }
@@ -552,7 +552,7 @@ export class XRInputManager {
       this.isPinching[hand] = true;
       if (hit) {
         this.notifyMeshSelectPlugins(viewer, hit);
-        this.traitSystem.startGrab(hit.mesh, hand, pose);
+        this.traitSystem.startGrab(hit.mesh, hand, pose, viewer);
         if (hit.mesh.isSpatialSlot && this.onSpatialSlotHit) {
           this.onSpatialSlotHit(hit, 'click');
         }

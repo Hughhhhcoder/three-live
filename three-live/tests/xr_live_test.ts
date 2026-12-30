@@ -218,6 +218,69 @@ async function runXRLiveTests() {
     'Phase 1.2: raycastGpuMeshes computes exact triangle intersection and barycentric UV (0.5, 0.5)',
   );
 
+  // WebXR controller input after placement of the model root.
+  {
+    // Rotate the model 90 degrees about Y and scale it by two. A hand
+    // moving 40 cm along world -Z should move the mesh 20 cm along local X.
+    const root = mat4Create();
+    const yaw: XRPose6DoF['quaternion'] = [0, Math.SQRT1_2, 0, Math.SQRT1_2];
+    mat4FromRotationTranslationScale(root, yaw, [1, 0, -3], [2, 2, 2]);
+    const mesh = {
+      ...quadMesh,
+      transform: mat4Create(),
+      extras: {xr: {grab: '2-hand'}},
+    };
+    const viewer = {meshes: [mesh], modelRootMatrix: root};
+    const grabs = new XRTraitSystem();
+    const input = new XRInputManager({}, grabs);
+    const ray = (z: number, q = yaw) =>
+      mat4FromRotationTranslationScale(mat4Create(), q, [3, 0, z], [1, 1, 1]);
+    const hand = (handedness: string, z: number) => ({
+      handedness,
+      targetRaySpace: ray(z),
+      gamepad: {buttons: [{pressed: true}]},
+    });
+    const right = hand('right', -3);
+    const left = hand('left', -3.4);
+    const session = {inputSources: [right]};
+    const frame = {getPose: (matrix: Float32Array) => ({transform: {matrix}})};
+    const step = () => {
+      input.processXRFrame(viewer, session, frame, {});
+      grabs.update([mesh], makePose([0, 0, 0]), input.getHandPoses(), 1 / 60);
+      return grabs.getRawGrabPose(mesh)?.position;
+    };
+    const near = (p: number[] | undefined, x: number, z: number) =>
+      !!p && Math.hypot(p[0] - x, p[1], p[2] - z) < 1e-5;
+    assert(near(step(), 0, 0), 'Placed grab starts without a jump');
+    right.targetRaySpace[14] = -3.4;
+    assert(near(step(), 0.2, 0), 'Placed grab translates in model space');
+    assert(
+      near(input.getHandPoses().right?.position, 3, -3.4),
+      'Plugins still see the hand in reference space',
+    );
+    right.targetRaySpace = ray(-3, [0, 1, 0, 0]);
+    assert(near(step(), -1, 1), 'Placed grab rotates about the hand');
+
+    right.gamepad.buttons[0].pressed = false;
+    step();
+    mesh.transform.set(mat4Create());
+    right.gamepad.buttons[0].pressed = true;
+    right.targetRaySpace = ray(-3);
+    session.inputSources.push(left);
+    step();
+    assert(
+      near(step(), 0.1, 1),
+      'Placed two-hand grab uses the local midpoint',
+    );
+    right.gamepad.buttons[0].pressed = false;
+    assert(
+      near(step(), 0.1, 1),
+      'Handing off a placed grab preserves the mesh pose',
+    );
+    left.targetRaySpace[14] = -3.8;
+    assert(near(step(), 0.3, 1), 'The remaining hand moves the placed mesh');
+  }
+
   // XRInputManager synthetic select ray dispatch
   let slotHitTriggered = false;
   const inputMgr = new XRInputManager({}, traits, (h) => {
