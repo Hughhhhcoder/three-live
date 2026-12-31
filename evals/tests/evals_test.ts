@@ -98,6 +98,23 @@ function runEvalsHarnessTests(): void {
       '--generate --limit evaluates the selected prompt even when another cached file sorts first',
     );
 
+    // Reuse the arm with a smaller prompt file. anim_01 no longer has a category.
+    const subset = path.join(prompts, 'subset.json');
+    fs.writeFileSync(subset, JSON.stringify([entries[0]]));
+    execFileSync(
+      process.execPath,
+      [cliPath, '--arm=vanilla', `--prompts=${subset}`, '--category=test', '--limit=1'],
+      {
+        cwd: root,
+        env: {...process.env, THREE_LIVE_ROOT_DIR: root, THREE_LIVE_CLI_BIN: process.execPath},
+      },
+    );
+    const filtered = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert(
+      filtered.items.length === 1 && filtered.items[0].id === 'cad_01',
+      '--category excludes cached scripts missing from the current prompts before applying --limit',
+    );
+
     // Only one script compiles at first. Its peer joins the sim after repair.
     const repaired = scripts + '_repaired';
     fs.mkdirSync(repaired);

@@ -352,7 +352,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
       if (opts.suite === 'fixtures' && !promptEntry) {
         continue;
       }
-      if (opts.category && promptEntry && promptEntry.category !== opts.category) {
+      if (opts.category && promptEntry?.category !== opts.category) {
         continue;
       }
       scriptsToEval.push({
