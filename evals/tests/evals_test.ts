@@ -64,6 +64,17 @@ function runEvalsHarnessTests(): void {
     'parseCliArgs parses --arm, --render, --judge, --repair, --ids, --limit, and --compare',
   );
 
+  for (const arg of ['--limit', '--limit=', '--limit=0', '--limit=-1', '--limit=1.5',
+    '--limit=3abc', '--limit=9007199254740992']) {
+    let rejected = false;
+    try {
+      parseCliArgs(['--generate', arg]);
+    } catch (err) {
+      rejected = String(err).includes('--limit');
+    }
+    assert(rejected, `rejects invalid prompt limit ${arg} before generation`);
+  }
+
   // A previous run cached both scripts. Prompt order and filename order differ.
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'three-live-selection-'));
   try {
@@ -90,7 +101,7 @@ function runEvalsHarnessTests(): void {
     });
     execFileSync(
       process.execPath,
-      [cliPath, '--generate', '--cmd=unused', '--limit=1'],
+      [cliPath, '--generate', '--cmd=unused', '--limit', '1'],
       {
         cwd: root,
         env: {...process.env, THREE_LIVE_ROOT_DIR: root, THREE_LIVE_CLI_BIN: process.execPath},

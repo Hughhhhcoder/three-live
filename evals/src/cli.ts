@@ -172,8 +172,13 @@ export function parseCliArgs(argv: string[]): CliOptions {
           .map((s) => s.trim())
           .filter(Boolean),
       );
-    } else if (arg.startsWith('--limit=')) {
-      opts.limit = parseInt(arg.slice('--limit='.length), 10);
+    } else if (arg === '--limit' || arg.startsWith('--limit=')) {
+      const value = arg === '--limit' ? argv[++i] : arg.slice('--limit='.length);
+      const limit = Number(value);
+      if (!value || !/^\d+$/.test(value) || !Number.isSafeInteger(limit) || limit < 1) {
+        throw new Error('--limit requires a positive integer');
+      }
+      opts.limit = limit;
     } else if (arg.startsWith('--concurrency=')) {
       opts.concurrency = Math.max(1, parseInt(arg.slice('--concurrency='.length), 10) || 1);
     } else if (arg === '--compare') {
@@ -248,7 +253,7 @@ Options:
   --cmd="<command>"     Shell command for --provider=cmd (receives prompt on stdin, outputs JS on stdout)
   --category=<name>     Filter prompts by category (hard_surface_cad, organic_curves, materials_lighting, instancing_animation_ik, spatial_xr_sim)
   --ids=<id1,id2,...>   Filter to specific prompt IDs (e.g. --ids=cad_01,org_01,xr_01)
-  --limit=<N>           Evaluate/generate only the first N matching prompts
+  --limit=<N>           Evaluate/generate the first N matching prompts (positive integer)
   --concurrency=<N>     Parallel LLM requests during --generate / --repair (default: 4)
 `);
 }
@@ -314,7 +319,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     }
     return true;
   });
-  if (opts.limit && opts.limit > 0) {
+  if (opts.limit !== null) {
     selectedPrompts = selectedPrompts.slice(0, opts.limit);
   }
 
@@ -404,7 +409,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
         promptEntry,
       });
     }
-    if (opts.limit && opts.limit > 0 && scriptsToEval.length > opts.limit) {
+    if (opts.limit !== null && scriptsToEval.length > opts.limit) {
       scriptsToEval.length = opts.limit;
     }
   }
