@@ -676,7 +676,10 @@ export async function evaluateSingleScript(
     const outPngPath = path.join(baseOutDir, 'renders', armName, `${id}.png`);
     const assetArgs = fs.existsSync(ASSETS_DIR) ? ['--asset-dir', ASSETS_DIR] : [];
     if (evalOpts.overwrite || !fs.existsSync(outPngPath)) {
-      await runCompilerRender(
+      // Only a successful render may supply a contact sheet to this or a later run.
+      fs.rmSync(outPngPath, {force: true});
+      fs.rmSync(outPngPath.replace(/\.png$/i, '.judge.json'), {force: true});
+      const rendered = await runCompilerRender(
         binPath,
         scriptPath,
         outPngPath,
@@ -684,6 +687,7 @@ export async function evaluateSingleScript(
         evalOpts.renderHeight ?? 640,
         assetArgs,
       );
+      if (!rendered) fs.rmSync(outPngPath, {force: true});
     }
     if (evalOpts.suite === 'fixtures') {
       const secPng = path.join(baseOutDir, 'renders', armName, `${id}_section.png`);

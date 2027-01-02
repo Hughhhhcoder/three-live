@@ -163,6 +163,43 @@ function runEvalsHarnessTests(): void {
         report.includes('100.0% (1/1) -> **100.0% (2/2)**'),
       'repair rates use the number of simulations run in each pass',
     );
+
+    // A failed re-render must not score the contact sheet from the previous run.
+    const renders = path.join(root, 'evals', 'results', 'renders', 'vanilla');
+    fs.mkdirSync(renders, {recursive: true});
+    const cached = path.join(renders, 'anim_01.png');
+    const header = Buffer.alloc(13);
+    header.writeUInt32BE(128, 0);
+    header.writeUInt32BE(128, 4);
+    header[8] = 8;
+    header[9] = 6;
+    fs.writeFileSync(cached, Buffer.concat([
+      Buffer.from('89504e470d0a1a0a', 'hex'),
+      makePngChunk('IHDR', header),
+      makePngChunk('IDAT', zlib.deflateSync(Buffer.alloc(128 * (1 + 128 * 4)))),
+      makePngChunk('IEND', Buffer.alloc(0)),
+    ]));
+    fs.writeFileSync(path.join(root, 'render'), 'process.exit(1)');
+    const judge = (...args: string[]) => {
+      const argsForJudge = [cliPath, '--arm=vanilla', '--ids=anim_01', '--judge', ...args];
+      execFileSync(process.execPath, argsForJudge, {
+        cwd: root,
+        env: {...process.env, THREE_LIVE_ROOT_DIR: root, THREE_LIVE_CLI_BIN: process.execPath},
+      });
+      return JSON.parse(fs.readFileSync(file, 'utf8')).items[0].visualEvaluation;
+    };
+    assert(judge().raster?.width === 128, 'judge reuses a cached render by default');
+    const failed = judge('--overwrite');
+    assert(
+      failed.raster === null && failed.visualPass === false &&
+        !fs.existsSync(cached) && !fs.existsSync(path.join(renders, 'anim_01.judge.json')),
+      'a failed --overwrite render cannot supply a stale contact sheet to the judge',
+    );
+    fs.writeFileSync(
+      path.join(root, 'render'),
+      "require('fs').writeFileSync(process.argv[process.argv.indexOf('-o') + 1], 'partial'); process.exit(1)",
+    );
+    assert(judge().raster === null && !fs.existsSync(cached), 'failed renders leave no partial PNG');
   } finally {
     fs.rmSync(root, {recursive: true, force: true});
   }
